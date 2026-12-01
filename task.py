@@ -154,8 +154,17 @@ def fetch_ezdrm_keys(content_id: str, kid_guid: str, username: str, password: st
 
     logger.info("Fetching DRM keys from EZDRM")
 
-    response = requests.get(url, timeout=15)
-    response.raise_for_status()
+    # requests' exceptions embed the full URL, which carries the EZDRM username and
+    # password. That message ends up in Sentry, on Kafka and in Django's
+    # processing_error, so re-raise without the URL (and without the chained cause).
+    try:
+        response = requests.get(url, timeout=15)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        status = getattr(exc.response, "status_code", None)
+        raise RuntimeError(
+            f"EZDRM key request failed ({type(exc).__name__}, status={status})"
+        ) from None
 
     ns = {"cpix": "urn:dashif:org:cpix", "pskc": "urn:ietf:params:xml:ns:keyprov:pskc"}
 
