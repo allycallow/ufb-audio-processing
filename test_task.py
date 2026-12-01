@@ -55,3 +55,26 @@ def test_output_dir_is_per_track_under_audio_for_a_ddex_delivery():
     # audio/<track_id>/ - not alongside the source.
     assert task.output_dir_for("track-id-1") == "production-ufb-media/audio/track-id-1"
     assert task.output_dir_for("track-id-2") == "production-ufb-media/audio/track-id-2"
+
+
+def test_ezdrm_failure_does_not_leak_credentials(monkeypatch):
+    import pytest
+    import requests
+
+    def fake_get(url, timeout):
+        response = requests.Response()
+        response.status_code = 403
+        response.url = url
+        return response
+
+    monkeypatch.setattr(task.requests, "get", fake_get)
+
+    with pytest.raises(RuntimeError) as excinfo:
+        task.fetch_ezdrm_keys("content", "kid", "the-username", "the-password")
+
+    message = str(excinfo.value)
+    assert "the-username" not in message
+    assert "the-password" not in message
+    assert "403" in message
+    assert excinfo.value.__cause__ is None
+    assert excinfo.value.__suppress_context__ is True
